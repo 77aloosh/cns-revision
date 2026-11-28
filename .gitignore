@@ -1,0 +1,14 @@
+# Ignore heavy lecture PDFs and stage folders
+*.pdf
+Stage_1/
+Stage_2/
+Stage_3/
+Stage_4/
+Stage_5/
+Stage_6/
+
+# OS / Editor / Temp
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

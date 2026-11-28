@@ -83,6 +83,34 @@
       outline-color: #fbbf24;
       background-color: rgba(245, 158, 11, 0.14) !important;
     }
+    /* Clickable Medical Abbreviations */
+    .abbr-term {
+      display: inline;
+      padding: 0 2px;
+      margin: 0;
+      border: 0;
+      border-bottom: 1.5px dotted rgba(99, 102, 241, 0.7);
+      border-radius: 3px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .abbr-term:hover {
+      background-color: rgba(99, 102, 241, 0.12);
+      border-bottom-color: #4f46e5;
+    }
+    .dark .abbr-term {
+      border-bottom-color: rgba(56, 189, 248, 0.65);
+    }
+    .dark .abbr-term:hover {
+      background-color: rgba(56, 189, 248, 0.16);
+      border-bottom-color: #38bdf8;
+    }
+    .recall-blur .abbr-term {
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-blue-200 selection:text-blue-900 dark:selection:bg-cyan-500/30 dark:selection:text-cyan-200 transition-colors duration-200">
@@ -412,6 +440,24 @@
     </div>
   </div>
 
+  <!-- Medical Abbreviation Pop-up -->
+  <div
+    id="abbrPopover"
+    role="dialog"
+    aria-hidden="true"
+    class="hidden fixed z-[70] w-72 sm:w-80 rounded-2xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-cyan-500/40 shadow-2xl shadow-slate-900/20 p-3.5 text-left transition-opacity duration-150"
+  >
+    <div class="flex items-start justify-between gap-2 mb-1.5">
+      <div class="flex items-center gap-1.5">
+        <span id="abbrPopoverBadge" class="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-cyan-500/20 text-indigo-800 dark:text-cyan-300 font-bold text-xs"></span>
+        <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Medical Abbreviation</span>
+      </div>
+      <button id="closeAbbrPopoverBtn" type="button" class="px-1.5 py-0.5 rounded-md text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800" title="Close">✕</button>
+    </div>
+    <p id="abbrPopoverFull" class="text-sm font-bold text-slate-900 dark:text-white leading-snug"></p>
+    <p id="abbrPopoverNote" class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed"></p>
+  </div>
+
   <!-- Modular Data Store & Slide Index -->
   <script src="curriculum_data.js"></script>
   <script src="slides_index.js"></script>
@@ -541,12 +587,182 @@
           .replace(/'/g, '&#39;');
       }
 
-      // Format **bold** and `code` safely
+      // Medical Abbreviation Dictionary (English definitions + clinical context)
+      const ABBR_DICT = {
+        'TB': ['Tuberculosis', 'Mycobacterium tuberculosis infection; causes Tuberculous Meningitis (TBM) with basal exudates & lymphocytic hypoglycemic CSF.'],
+        'TBM': ['Tuberculous Meningitis', 'Subacute/chronic meningitis with thick greenish basal exudate, CN III/VI palsies, & ↓ glucose / ↑↑↑ protein in CSF.'],
+        'ICP': ['Intracranial Pressure', 'Pressure inside the skull (normal 5–15 mmHg); ↑ ICP causes headache, papilledema, Cushing triad, & brain herniation.'],
+        'CSF': ['Cerebrospinal Fluid', 'Clear fluid produced by choroid plexus (~500 mL/day) filling ventricles & subarachnoid space; analyzed via LP.'],
+        'LP': ['Lumbar Puncture (Spinal Tap)', 'Needle inserted into subarachnoid space at L3–L4 or L4–L5 (below L1–L2 conus medullaris) to sample CSF.'],
+        'CNS': ['Central Nervous System', 'Brain and spinal cord.'],
+        'PNS': ['Peripheral Nervous System', 'Cranial nerves, spinal nerves, plexuses, and peripheral ganglia (or Parasympathetic Nervous System depending on context).'],
+        'ANS': ['Autonomic Nervous System', 'Involuntary nervous system divided into Sympathetic (thoracolumbar) and Parasympathetic (craniosacral) outflows.'],
+        'SNS': ['Sympathetic Nervous System', 'Thoracolumbar (T1–L2) fight-or-flight division of the ANS.'],
+        'CN': ['Cranial Nerve', '12 pairs of nerves (CN I–XII) emerging from the brain/brainstem.'],
+        'UMN': ['Upper Motor Neuron', 'Descending motor neuron from cerebral cortex to brainstem/spinal cord; lesion causes spasticity, hyperreflexia, & Babinski (+).'],
+        'UMNL': ['Upper Motor Neuron Lesion', 'Spastic paralysis, ↑ tone (clasp-knife), hyperreflexia, clonus, Babinski (+), & no significant muscle atrophy.'],
+        'LMN': ['Lower Motor Neuron', 'Motor neuron from anterior horn / CN nucleus to skeletal muscle; final common pathway.'],
+        'LMNL': ['Lower Motor Neuron Lesion', 'Flaccid paralysis, ↓ tone (hypotonia), areflexia, severe muscle atrophy, & fasciculations.'],
+        'BBB': ['Blood-Brain Barrier', 'Tight-junction capillary endothelium + astrocyte foot processes protecting the brain from toxins & hydrophilic drugs.'],
+        'CBF': ['Cerebral Blood Flow', 'Blood flow to the brain (~50 mL/100g/min), autoregulated across MAP 60–150 mmHg.'],
+        'CPP': ['Cerebral Perfusion Pressure', 'CPP = MAP − ICP (normal 60–80 mmHg; <50 mmHg causes ischemia).'],
+        'MAP': ['Mean Arterial Pressure', 'Average arterial pressure during one cardiac cycle: DBP + 1/3(SBP − DBP).'],
+        'TIA': ['Transient Ischemic Attack', 'Brief neurological deficit from focal ischemia without infarction; high early stroke risk (ABCD² score).'],
+        'tPA': ['Tissue Plasminogen Activator (Alteplase)', 'IV thrombolytic given within 4.5 hours of acute ischemic stroke after CT rules out hemorrhage.'],
+        'EVT': ['Endovascular Thrombectomy', 'Mechanical clot retrieval for large-vessel occlusion (LVO) ischemic stroke.'],
+        'ACA': ['Anterior Cerebral Artery', 'Supplies medial frontal/parietal cortex → contralateral leg > arm weakness & urinary incontinence.'],
+        'MCA': ['Middle Cerebral Artery', 'Supplies lateral cortex → contralateral face/arm > leg weakness, aphasia (dominant), or neglect (non-dominant).'],
+        'PCA': ['Posterior Cerebral Artery', 'Supplies occipital lobe & midbrain → contralateral homonymous hemianopia with macular sparing.'],
+        'ICA': ['Internal Carotid Artery', 'Major anterior cerebral vessel bifurcating into ACA and MCA.'],
+        'PICA': ['Posterior Inferior Cerebellar Artery', 'Vertebral artery branch; occlusion causes Lateral Medullary (Wallenberg) Syndrome.'],
+        'AICA': ['Anterior Inferior Cerebellar Artery', 'Basilar artery branch; occlusion causes Lateral Pontine Syndrome (facial paralysis + vertigo/deafness).'],
+        'SCA': ['Superior Cerebellar Artery', 'Basilar artery branch supplying superior cerebellum & midbrain.'],
+        'PCom': ['Posterior Communicating Artery', 'Connects ICA to PCA; aneurysm classically compresses CN III (blown pupil + down-and-out eye).'],
+        'ACom': ['Anterior Communicating Artery', 'Connects left and right ACAs; most common site of berry aneurysm rupture (SAH).'],
+        'DCML': ['Dorsal Column–Medial Lemniscus', 'Ascending tract for fine touch, vibration, & conscious proprioception (decussates in medulla).'],
+        'STT': ['Spinothalamic Tract', 'Ascending tract for pain & temperature (lateral) and crude touch (anterior); decussates in spinal cord.'],
+        'SCT': ['Spinocerebellar Tract', 'Unconscious proprioception to cerebellum (posterior = uncrossed; anterior = double-crossed).'],
+        'CST': ['Corticospinal Tract', 'Primary voluntary motor pathway from motor cortex (85% decussate at medullary pyramids).'],
+        'DRG': ['Dorsal Root Ganglion', 'Contains cell bodies of primary sensory (pseudounipolar) neurons.'],
+        'AHC': ['Anterior Horn Cell', 'Alpha/gamma motor neuron cell bodies in spinal cord ventral horn (destroyed in Polio & ALS).'],
+        'ALS': ['Amyotrophic Lateral Sclerosis', 'Progressive degeneration of both UMN and LMN (mixed spasticity + fasciculations/atrophy); spared extraocular & sphincter muscles.'],
+        'SACD': ['Subacute Combined Degeneration', 'Vitamin B12 deficiency causing demyelination of dorsal columns + lateral corticospinal tracts.'],
+        'MS': ['Multiple Sclerosis', 'Autoimmune CNS demyelination disseminated in time & space (optic neuritis, INO, periventricular plaques).'],
+        'GBS': ['Guillain-Barré Syndrome (or Group B Strep)', 'In neurology: acute ascending flaccid paralysis with albuminocytologic dissociation; in neonates: Group B Streptococcus meningitis.'],
+        'SCI': ['Spinal Cord Injury', 'Traumatic/non-traumatic cord damage (Complete vs Incomplete: Central, Brown-Séquard, Anterior, Posterior, Cauda equina).'],
+        'RMP': ['Resting Membrane Potential', 'Baseline electrical potential across neuron membrane (~ −70 mV, maintained by Na⁺/K⁺-ATPase & K⁺ leak).'],
+        'AP': ['Action Potential', 'All-or-none rapid depolarization (Na⁺ influx) followed by repolarization (K⁺ efflux).'],
+        'EPSP': ['Excitatory Postsynaptic Potential', 'Depolarizing graded potential (Na⁺/Ca²⁺ influx) bringing neuron closer to threshold.'],
+        'IPSP': ['Inhibitory Postsynaptic Potential', 'Hyperpolarizing graded potential (Cl⁻ influx or K⁺ efflux) moving neuron away from threshold.'],
+        'RAS': ['Reticular Activating System', 'Brainstem ascending arousal network projecting via thalamus to cortex to maintain wakefulness.'],
+        'EEG': ['Electroencephalogram', 'Records cortical electrical activity (Alpha, Beta, Theta, Delta waves) used for epilepsy, sleep, & brain death.'],
+        'REM': ['Rapid Eye Movement Sleep', 'Paradoxical sleep: vivid dreaming, skeletal muscle atonia, sawtooth EEG waves, & ↑ Ach.'],
+        'NREM': ['Non-Rapid Eye Movement Sleep', 'Slow-wave sleep (Stages N1–N3); restorative, delta waves in N3, night terrors/sleepwalking.'],
+        'VPL': ['Ventral Posterolateral Nucleus', 'Thalamic relay for body sensory pathways (DCML & Spinothalamic tract).'],
+        'VPM': ['Ventral Posteromedial Nucleus', 'Thalamic relay for facial sensation (Trigeminal) and taste.'],
+        'STN': ['Subthalamic Nucleus', 'Basal ganglia nucleus; lesion causes contralateral hemiballismus.'],
+        'GABA': ['Gamma-Aminobutyric Acid', 'Major inhibitory neurotransmitter in the brain (opens Cl⁻ channels via GABA-A).'],
+        'GABA-A': ['GABA Type A Receptor', 'Ligand-gated Cl⁻ channel; target of benzodiazepines and barbiturates.'],
+        'NMDA': ['N-Methyl-D-Aspartate Receptor', 'Ionotropic glutamate receptor (Ca²⁺/Na⁺) essential for synaptic plasticity/LTP; blocked by ketamine.'],
+        'AMPA': ['α-Amino-3-hydroxy-5-methyl-4-isoxazolepropionic Acid Receptor', 'Fast excitatory ionotropic glutamate receptor mediating rapid Na⁺ influx.'],
+        'ACh': ['Acetylcholine', 'Cholinergic neurotransmitter at NMJ, autonomic ganglia, parasympathetic postganglionic fibers, & basal forebrain.'],
+        'DA': ['Dopamine', 'Catecholamine neurotransmitter in nigrostriatal (Parkinson), mesolimbic (Schizophrenia), & tuberoinfundibular pathways.'],
+        'NE': ['Norepinephrine (Noradrenaline)', 'Sympathetic postganglionic & locus coeruleus neurotransmitter.'],
+        '5-HT': ['5-Hydroxytryptamine (Serotonin)', 'Raphe nuclei neurotransmitter; target of SSRIs and Triptans (5-HT1B/1D agonists).'],
+        'D2': ['Dopamine D2 Receptor', 'Inhibitory GPCR blocked by antipsychotics (causing EPSEs/hyperprolactinemia) & stimulated in Parkinson therapy.'],
+        'M2': ['Muscarinic M2 Receptor', 'Cardiac Gi-coupled ACh receptor (↓ HR & ↓ AV conduction).'],
+        'M3': ['Muscarinic M3 Receptor', 'Smooth muscle/gland Gq-coupled ACh receptor (bronchoconstriction, miosis, ↑ secretions).'],
+        'CGRP': ['Calcitonin Gene-Related Peptide', 'Vasoactive neuropeptide mediating migraine vasodilation & neurogenic inflammation; blocked by gepants/erenumab.'],
+        'TTH': ['Tension-Type Headache', 'Most common primary headache; bilateral band-like pressing pain without aura/photophobia.'],
+        'AOM': ['Acute Otitis Media', 'Acute middle ear infection (bulging erythematous TM, otalgia, fever); common in children due to horizontal Eustachian tube.'],
+        'OME': ['Otitis Media with Effusion', 'Non-purulent middle ear fluid ("glue ear") without acute infection signs; causes conductive hearing loss.'],
+        'CSOM': ['Chronic Suppurative Otitis Media', 'Persistent TM perforation & otorrhea (>6 wks); Safe (central) vs Unsafe (attic/cholesteatoma).'],
+        'OE': ['Otitis Externa', 'External ear canal inflammation ("swimmer’s ear"); malignant OE in elderly diabetics caused by Pseudomonas.'],
+        'TM': ['Tympanic Membrane', 'Eardrum separating external auditory canal from middle ear cavity.'],
+        'ENT': ['Ear, Nose, and Throat (Otorhinolaryngology)', 'Surgical specialty managing ear, nasal/sinus, & head/neck disorders.'],
+        'PHC': ['Primary Health Care', 'First-line community clinic level for triage, initial treatment, and specialist referral.'],
+        'FESS': ['Functional Endoscopic Sinus Surgery', 'Minimally invasive surgery to restore sinus drainage and remove nasal polyps.'],
+        'PRP': ['Platelet-Rich Plasma', 'Emerging regenerative therapy investigated for olfactory dysfunction.'],
+        'POAG': ['Primary Open-Angle Glaucoma', 'Chronic painless peripheral visual field loss ("tunnel vision") with ↑ IOP & optic disc cupping.'],
+        'AACG': ['Acute Angle-Closure Glaucoma', 'Ophthalmic emergency: sudden painful red eye, halos, mid-dilated fixed pupil, stony-hard globe, & ↑↑ IOP.'],
+        'IOP': ['Intraocular Pressure', 'Fluid pressure inside the eye (normal 10–21 mmHg).'],
+        'CRAO': ['Central Retinal Artery Occlusion', 'Sudden painless monocular vision loss with pale retina & cherry-red spot at fovea.'],
+        'CRVO': ['Central Retinal Vein Occlusion', 'Painless vision loss with dilated tortuous veins & diffuse retinal hemorrhages ("blood and thunder").'],
+        'AMD': ['Age-Related Macular Degeneration', 'Chronic central vision loss (drusen in dry; choroidal neovascularization in wet).'],
+        'RP': ['Retinitis Pigmentosa', 'Inherited retinal dystrophy causing night blindness (nyctalopia), bone-spicule pigmentation, & tunnel vision.'],
+        'RBP': ['Retinol-Binding Protein', 'Serum carrier protein that transports Vitamin A (retinol) from liver to tissues.'],
+        'CT': ['Computed Tomography', 'Rapid cross-sectional X-ray imaging; first-line in acute head trauma/stroke to rule out hemorrhage.'],
+        'MRI': ['Magnetic Resonance Imaging', 'High-resolution soft-tissue imaging; gold standard for brain tumors, spinal cord, & early ischemia (DWI).'],
+        'HSV-1': ['Herpes Simplex Virus Type 1', '#1 cause of sporadic viral encephalitis; classically destroys temporal lobes.'],
+        'CMV': ['Cytomegalovirus', 'Opportunistic herpesvirus causing retinitis/encephalitis in severely immunocompromised (HIV/AIDS) patients.'],
+        'HIV': ['Human Immunodeficiency Virus', 'Retrovirus causing immunosuppression (predisposes to Cryptococcal meningitis, Toxoplasmosis, PML).'],
+        'PCR': ['Polymerase Chain Reaction', 'Rapid nucleic acid amplification test (e.g., CSF HSV-1 PCR, Xpert MTB/RIF).'],
+        'GBM': ['Glioblastoma Multiforme', 'WHO Grade IV astrocytoma; most common & aggressive primary malignant brain tumor ("butterfly glioma", pseudopalisading necrosis).'],
+        'CPA': ['Cerebellopontine Angle', 'Anatomical junction of pons & cerebellum; classic site for acoustic neuroma (vestibular schwannoma).'],
+        'IJV': ['Internal Jugular Vein', 'Major venous drainage of the brain exiting via the jugular foramen (continuation of sigmoid sinus).'],
+        'MCS': ['Minimally Conscious State', 'Disorder of consciousness with minimal but reproducible behavioral evidence of self/environmental awareness.'],
+        'VS': ['Vegetative State', 'Wakefulness without awareness (sleep-wake cycles preserved, no purposeful response).'],
+        'EDH': ['Epidural Hematoma', 'Arterial bleed (middle meningeal artery) → lucid interval + biconvex (lens-shaped) CT lesion.'],
+        'SDH': ['Subdural Hematoma', 'Venous bleed (bridging veins) → crescent-shaped CT lesion crossing suture lines.'],
+        'SAH': ['Subarachnoid Hemorrhage', 'Ruptured berry aneurysm / AVM → "worst headache of life" (thunderclap) + xanthochromia.'],
+        'HTN': ['Hypertension', '#1 modifiable risk factor for ischemic & hemorrhagic stroke.'],
+        'DM': ['Diabetes Mellitus', 'Metabolic disorder increasing stroke risk 4× and predisposing to malignant otitis externa.'],
+        'AF': ['Atrial Fibrillation', 'Irregularly irregular arrhythmia causing left atrial stasis & cardioembolic ischemic stroke.'],
+        'MI': ['Myocardial Infarction', 'Heart attack; risk factor for mural thrombus & cardioembolic stroke.'],
+        'IHD': ['Ischemic Heart Disease', 'Coronary artery disease; contraindication to Triptans & Ergots due to coronary vasospasm.'],
+        'BP': ['Blood Pressure', 'Arterial pressure (SBP/DBP); tightly managed in acute stroke & ICP control.'],
+        'HR': ['Heart Rate', 'Beats per minute; drops in Cushing reflex (bradycardia) & rises with ketamine/anticholinergics.'],
+        'CO': ['Cardiac Output', 'Stroke volume × heart rate; well-maintained by isoflurane.'],
+        'GI': ['Gastrointestinal', 'Digestive tract; NSAIDs/L-dopa can cause GI irritation/ulcers; Chance fracture risks GI injury.'],
+        'ATP': ['Adenosine Triphosphate', 'Primary cellular energy currency; brain consumes ~20% of body O2/glucose to make ATP.'],
+        'LDH': ['Lactate Dehydrogenase', 'Enzyme converting pyruvate → lactate during anaerobic glycolysis (hypoxia).'],
+        'ETC': ['Electron Transport Chain', 'Mitochondrial oxidative phosphorylation pathway generating ~95% of brain ATP.'],
+        'COX-1': ['Cyclooxygenase-1', 'Constitutive enzyme protecting gastric mucosa & platelet aggregation (TXA2).'],
+        'COX-2': ['Cyclooxygenase-2', 'Inducible inflammatory enzyme; selectively inhibited by Celecoxib (spares stomach, ↑ CV risk).'],
+        'COX-3': ['Cyclooxygenase-3 (CNS COX)', 'Proposed central target of Paracetamol (Acetaminophen) mediating antipyretic/analgesic effects.'],
+        'NSAID': ['Non-Steroidal Anti-Inflammatory Drug', 'Inhibits COX-1/2 to reduce prostaglandins (analgesic, antipyretic, anti-inflammatory).'],
+        'NSAIDs': ['Non-Steroidal Anti-Inflammatory Drugs', 'COX inhibitors; risk of GI bleeding, renal injury, & Reye syndrome (aspirin in kids).'],
+        'NAPQI': ['N-Acetyl-p-Benzoquinone Imine', 'Toxic paracetamol metabolite causing centrilobular hepatic necrosis; detoxified by NAC.'],
+        'NAC': ['N-Acetylcysteine', 'Antidote for paracetamol (acetaminophen) overdose; replenishes hepatic glutathione.'],
+        'DOC': ['Drug of Choice', 'Preferred first-line medication for a given condition.'],
+        'CI': ['Contraindication', 'Clinical condition or factor where a drug/procedure must NOT be used.'],
+        'Rx': ['Treatment / Prescription', 'Therapeutic management or drug of choice.'],
+        'Dx': ['Diagnosis', 'Gold-standard test or diagnostic criteria.'],
+        'JME': ['Juvenile Myoclonic Epilepsy', 'Generalized epilepsy with morning myoclonic jerks, GTCs, & absence seizures; DOC: Valproate.'],
+        'DRE': ['Drug-Resistant Epilepsy', 'Failure of ≥2 adequately chosen & tolerated antiseizure medications.'],
+        'ASM': ['Antiseizure Medication', 'Modern term for antiepileptic drugs (AEDs).'],
+        'ASMs': ['Antiseizure Medications', 'Drugs used to prevent/control epileptic seizures.'],
+        'SSRI': ['Selective Serotonin Reuptake Inhibitor', 'First-line antidepressant/anxiolytic (e.g., fluoxetine, sertraline); never combine with MAOIs.'],
+        'SSRIs': ['Selective Serotonin Reuptake Inhibitors', 'First-line for MDD, OCD, PTSD, & anxiety; risk of serotonin syndrome with MAOIs/triptans.'],
+        'SNRI': ['Serotonin-Norepinephrine Reuptake Inhibitor', 'Antidepressant (e.g., duloxetine, venlafaxine) also used for neuropathic pain.'],
+        'SNRIs': ['Serotonin-Norepinephrine Reuptake Inhibitors', 'Dual reuptake inhibitors for depression & neuropathic pain.'],
+        'TCA': ['Tricyclic Antidepressant', 'Inhibits NE/5-HT reuptake (e.g., amitriptyline, imipramine); anticholinergic & cardiotoxic in overdose.'],
+        'TCAs': ['Tricyclic Antidepressants', 'Used for depression, neuropathic pain, migraine prophylaxis, & enuresis (imipramine).'],
+        'MAOI': ['Monoamine Oxidase Inhibitor', 'Blocks MAO-A/B; causes tyramine "cheese reaction" (HTN crisis) & serotonin syndrome with SSRIs.'],
+        'MAOIs': ['Monoamine Oxidase Inhibitors', 'Antidepressants with strict dietary tyramine & drug interaction precautions.'],
+        'EPSE': ['Extrapyramidal Side Effects', 'Movement disorders from D2 blockade: acute dystonia, akathisia, parkinsonism, & tardive dyskinesia.'],
+        'EPSEs': ['Extrapyramidal Side Effects', 'Nigrostriatal D2-blockade adverse effects of typical > atypical antipsychotics.'],
+        'NMS': ['Neuroleptic Malignant Syndrome', 'Life-threatening antipsychotic reaction: fever, lead-pipe rigidity, autonomic instability, & ↑↑ CK; Rx: Dantrolene.'],
+        'MDD': ['Major Depressive Disorder', 'Mood disorder treated with SSRIs, SNRIs, TCAs, or atypical antidepressants.'],
+        'OCD': ['Obsessive-Compulsive Disorder', 'Anxiety-related disorder treated with SSRIs or Clomipramine.'],
+        'PTSD': ['Post-Traumatic Stress Disorder', 'Trauma-related disorder treated with SSRIs/SNRIs & psychotherapy.'],
+        'B12': ['Vitamin B12 (Cobalamin)', 'Essential for myelin synthesis & methionine synthase; deficiency causes SACD.'],
+        'AFP': ['Alpha-Fetoprotein', 'Fetal serum protein elevated in amniotic fluid/maternal serum in open neural tube defects (spina bifida/anencephaly).'],
+        'ADH': ['Antidiuretic Hormone (Vasopressin)', 'Posterior pituitary hormone; excess causes SIADH, deficiency causes Diabetes Insipidus.'],
+        'IV': ['Intravenous', 'Administered directly into a vein.'],
+        'IM': ['Intramuscular', 'Injected into skeletal muscle.'],
+        'UL': ['Upper Limb', 'Arm, forearm, and hand.'],
+        'LL': ['Lower Limb', 'Thigh, leg, and foot.'],
+        'KSA': ['Kingdom of Saudi Arabia', 'Regional epidemiology context in stroke & CNS block lectures.'],
+        'AV': ['Arteriovenous (or Atrioventricular)', 'Referring to AVM (arteriovenous malformation) or cardiac AV node.'],
+        'IL': ['Interleukin (or Interactive Lecture)', 'Inflammatory cytokine (e.g., IL-5) or lecture format.'],
+        'V1': ['Ophthalmic Division of Trigeminal Nerve (CN V1)', 'Sensory nerve to forehead, cornea, & upper eyelid (exits via superior orbital fissure).'],
+        'V2': ['Maxillary Division of Trigeminal Nerve (CN V2)', 'Sensory nerve to cheek & upper jaw (exits via foramen rotundum).'],
+        'V3': ['Mandibular Division of Trigeminal Nerve (CN V3)', 'Mixed nerve (sensory lower jaw + motor to mastication) exiting via foramen ovale.'],
+        'M1': ['Primary Motor Cortex (or Muscarinic M1)', 'Precentral gyrus (Brodmann area 4) or CNS muscarinic receptor.'],
+        'D1': ['Dopamine D1 Receptor', 'Excitatory Gs-coupled receptor in the direct basal ganglia pathway.'],
+        'SAQ': ['Short Answer Question', 'Written exam question format tested in SAQ Exam Mode.']
+      };
+
+      const ABBR_KEYS_SORTED = Object.keys(ABBR_DICT).sort((a, b) => b.length - a.length);
+      const ABBR_REGEX = new RegExp('\\b(' + ABBR_KEYS_SORTED.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g');
+
+      function linkAbbreviations(html) {
+        return html.split(/(<[^>]+>)/g).map(part => {
+          if (!part || part.startsWith('<')) return part;
+          return part.replace(ABBR_REGEX, (match) => {
+            if (!ABBR_DICT[match]) return match;
+            return `<button type="button" class="abbr-term" data-abbr="${escapeHtml(match)}" title="Click for meaning">${match}</button>`;
+          });
+        }).join('');
+      }
+
+      // Format **bold**, `code`, and clickable medical abbreviations safely
       function formatRichText(str) {
         let safe = escapeHtml(str);
         safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong class="text-slate-900 dark:text-white font-semibold">$1</strong>');
         safe = safe.replace(/`(.+?)`/g, '<code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-cyan-300 text-xs">$1</code>');
-        return safe;
+        return linkAbbreviations(safe);
       }
 
       function saveMastery() {
@@ -1740,6 +1956,65 @@
       closeSlideModalBtn.addEventListener('click', closeSlideModal);
       slidePreviewModal.addEventListener('click', (e) => {
         if (e.target === slidePreviewModal) closeSlideModal();
+      });
+
+      // ==================== ABBREVIATION POP-UP CONTROLLER ====================
+      const abbrPopover = document.getElementById('abbrPopover');
+      const abbrPopoverBadge = document.getElementById('abbrPopoverBadge');
+      const abbrPopoverFull = document.getElementById('abbrPopoverFull');
+      const abbrPopoverNote = document.getElementById('abbrPopoverNote');
+      const closeAbbrPopoverBtn = document.getElementById('closeAbbrPopoverBtn');
+
+      function closeAbbrPopover() {
+        abbrPopover.classList.add('hidden');
+        abbrPopover.setAttribute('aria-hidden', 'true');
+      }
+
+      function showAbbrPopover(abbr, anchorEl) {
+        const entry = ABBR_DICT[abbr];
+        if (!entry) return;
+        abbrPopoverBadge.textContent = abbr;
+        abbrPopoverFull.textContent = entry[0];
+        abbrPopoverNote.textContent = entry[1] || '';
+
+        abbrPopover.classList.remove('hidden');
+        abbrPopover.setAttribute('aria-hidden', 'false');
+
+        const rect = anchorEl.getBoundingClientRect();
+        const popW = abbrPopover.offsetWidth || 300;
+        const popH = abbrPopover.offsetHeight || 120;
+        const margin = 12;
+
+        let left = rect.left + (rect.width / 2) - (popW / 2);
+        left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+
+        let top = rect.bottom + 8;
+        if (top + popH > window.innerHeight - margin) {
+          top = Math.max(margin, rect.top - popH - 8);
+        }
+
+        abbrPopover.style.left = `${left}px`;
+        abbrPopover.style.top = `${top}px`;
+      }
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.abbr-term');
+        if (btn) {
+          e.stopPropagation();
+          showAbbrPopover(btn.dataset.abbr, btn);
+          return;
+        }
+        if (!abbrPopover.classList.contains('hidden') && !e.target.closest('#abbrPopover')) {
+          closeAbbrPopover();
+        }
+      });
+
+      closeAbbrPopoverBtn.addEventListener('click', closeAbbrPopover);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeAbbrPopover();
+          closeSlideModal();
+        }
       });
 
       // Init
